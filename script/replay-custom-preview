@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
+checkout=${1:?pass the build worktree path}
+base=$(git -C "$repo" rev-parse --verify refs/tags/custom-preview-base)
+tip=$(git -C "$repo" rev-parse --verify "${2:-refs/heads/custom-preview}^{commit}")
+if ! git -C "$repo" merge-base --is-ancestor "$base" "$tip" ||
+    [[ "$base" == "$tip" || -n "$(git -C "$repo" rev-list --merges "$base..$tip")" ]]; then
+    echo "The custom-preview branch must have a linear series of commits after custom-preview-base." >&2
+    exit 1
+fi
+
+tag=$(git -C "$repo" ls-remote --sort=-version:refname --tags --refs upstream 'refs/tags/v*-pre' |
+    awk 'NR == 1 { sub(/^refs\/tags\//, "", $2); print $2 }')
+if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-pre$ ]]; then
+    echo "Could not find an upstream Preview release." >&2
+    exit 1
+fi
+git -C "$repo" fetch --depth=1 upstream "refs/tags/$tag:refs/tags/$tag" >&2
+
+if [[ -f "$checkout/.git" ]]; then
+    if [[ -n "$(git -C "$checkout" status --porcelain)" ]]; then
+        echo "Resolve the changes in $checkout before updating again." >&2
+        exit 1
+    fi
+    git -C "$checkout" switch --detach "$tag" >&2
+else
+    git -C "$repo" worktree add --detach "$checkout" "$tag" >&2
+fi
+
+if ! git -C "$checkout" -c commit.gpgsign=false cherry-pick "$base..$tip" >&2; then
+    git -C "$checkout" cherry-pick --abort
+    echo "The custom commits do not apply to $tag." >&2
+    exit 1
+fi
+printf '%s\n' "$tag"

@@ -1,0 +1,64 @@
+name: Zed Custom Preview for Windows
+
+on:
+  push:
+    branches: [custom-preview]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: custom-preview-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    if: github.repository == 'leejie03/zed'
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_RELEASE_DEBUG: '0'
+      RELEASE_CHANNEL: preview
+      ZED_RELEASE_CHANNEL: preview
+      ZED_UPDATE_EXPLANATION: Download a newer Windows build from leejie03/zed on GitHub.
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Replay custom commits onto the latest Preview tag
+        shell: bash
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git remote add upstream https://github.com/zed-industries/zed.git
+          tag=$(bash script/replay-custom-preview "$PWD/target/preview-source" "$GITHUB_SHA")
+          printf 'UPSTREAM_PREVIEW=%s\n' "$tag" >> "$GITHUB_ENV"
+      - name: Build Windows x64 portable app
+        shell: pwsh
+        working-directory: target/preview-source
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          ./script/generate-licenses.ps1
+          cargo --config .cargo/bundle-config.toml build --release --locked -p zed -p cli
+          $app = 'target/Zed-Custom-Preview-windows-x64'
+          New-Item -ItemType Directory $app | Out-Null
+          Copy-Item target/release/zed.exe,target/release/cli.exe,LICENSE-GPL,LICENSE-APACHE,assets/licenses.md,script/licenses/katex-fonts.txt,script/licenses/pdf-assets.txt $app
+          foreach ($name in 'OpenConsole.exe', 'conpty.dll') {
+            if (Test-Path "target/release/$name") {
+              Copy-Item "target/release/$name" $app
+            }
+          }
+          & "$app/cli.exe" --version
+          @(
+            "Upstream Preview: $env:UPSTREAM_PREVIEW"
+            "Custom source: https://github.com/$env:GITHUB_REPOSITORY/tree/$env:GITHUB_SHA"
+          ) | Set-Content "$app/source.txt"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: Zed-Custom-Preview-windows-x64
+          path: target/preview-source/target/Zed-Custom-Preview-windows-x64/
+          if-no-files-found: error

@@ -16,6 +16,10 @@ script/update-custom-preview
 
 The updater installs `~/Applications/Zed Custom Preview.app`. Run it again to apply the commits on `custom-preview` after the `custom-preview-base` tag to the latest upstream Preview release.
 
+On Windows x64, download `Zed-Custom-Preview-windows-x64` from a successful [Windows build](https://github.com/leejie03/zed/actions/workflows/custom-preview-windows.yml), extract it, and run `zed.exe`. These portable builds are unsigned.
+
+Open `.ipynb` files for native cell editing and execution. To run code cells, install a [Jupyter kernel](docs/src/repl.md). Notebook Markdown cells also render LaTeX math. Local `.pdf` files open in a read-only tab with page navigation and zoom.
+
 To add a feature, commit it on `custom-preview` and run the updater again. Keep the branch linear so the updater can replay each commit in order.
 
 [![Zed](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/zed-industries/zed/main/assets/badge/v0.json)](https://zed.dev)
