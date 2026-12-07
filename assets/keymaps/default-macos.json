@@ -1500,6 +1500,19 @@
     },
   },
   {
+    "context": "PdfViewer",
+    "use_key_equivalents": true,
+    "bindings": {
+      "cmd-a": "pdf_viewer::SelectAll",
+      "cmd-c": "pdf_viewer::Copy",
+      "cmd-=": "pdf_viewer::ZoomIn",
+      "cmd-+": "pdf_viewer::ZoomIn",
+      "cmd--": "pdf_viewer::ZoomOut",
+      "cmd-0": "pdf_viewer::ResetZoom",
+      "cmd-1": "pdf_viewer::ZoomToActualSize",
+    },
+  },
+  {
     "context": "RunModal",
     "use_key_equivalents": true,
     "bindings": {

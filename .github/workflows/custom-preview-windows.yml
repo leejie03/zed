@@ -16,7 +16,7 @@ jobs:
   windows:
     if: github.repository == 'leejie03/zed'
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     env:
       CARGO_INCREMENTAL: '0'
       CARGO_PROFILE_RELEASE_DEBUG: '0'
@@ -44,6 +44,7 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           ./script/generate-licenses.ps1
           cargo --config .cargo/bundle-config.toml build --release --locked -p zed -p cli
+          cargo --config .cargo/bundle-config.toml test --release --locked -p image_viewer pdf_viewer
           $app = 'target/Zed-Custom-Preview-windows-x64'
           New-Item -ItemType Directory $app | Out-Null
           Copy-Item target/release/zed.exe,target/release/cli.exe,LICENSE-GPL,LICENSE-APACHE,assets/licenses.md,script/licenses/katex-fonts.txt,script/licenses/pdf-assets.txt $app

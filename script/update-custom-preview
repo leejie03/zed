@@ -36,7 +36,7 @@ export CARGO_PROFILE_DEV_DEBUG=0
 export ZED_UPDATE_EXPLANATION="Update this build with script/update-custom-preview in the Zed source checkout."
 cargo test --locked -p markdown markdown_math
 cargo test --locked -p repl notebook
-cargo test --locked -p image_viewer pdf_preview
+cargo test --locked -p image_viewer pdf_viewer
 arch=$(rustc -vV | awk '/^host:/ { print $2 }')
 script/bundle-mac -b -d "$arch"
 

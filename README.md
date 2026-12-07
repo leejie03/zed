@@ -18,7 +18,9 @@ The updater installs `~/Applications/Zed Custom Preview.app`. Run it again to ap
 
 On Windows x64, download `Zed-Custom-Preview-windows-x64` from a successful [Windows build](https://github.com/leejie03/zed/actions/workflows/custom-preview-windows.yml), extract it, and run `zed.exe`. These portable builds are unsigned.
 
-Open `.ipynb` files for native cell editing and execution. To run code cells, install a [Jupyter kernel](docs/src/repl.md). Notebook Markdown cells also render LaTeX math. Local `.pdf` files open in a read-only tab with page navigation and zoom.
+Open `.ipynb` files for native cell editing and execution. To run code cells, install a [Jupyter kernel](docs/src/repl.md). Notebook Markdown cells also render LaTeX math.
+
+Local `.pdf` files open in a read-only tab with continuous scrolling, zoom, selectable text, and automatic reload when the file changes. Copy with **Cmd+C** on macOS or **Ctrl+C** on Windows. Scanned pages without a text layer are viewable but do not provide selectable text.
 
 To add a feature, commit it on `custom-preview` and run the updater again. Keep the branch linear so the updater can replay each commit in order.
 

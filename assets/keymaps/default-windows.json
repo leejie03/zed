@@ -1436,6 +1436,18 @@
     },
   },
   {
+    "context": "PdfViewer",
+    "bindings": {
+      "ctrl-a": "pdf_viewer::SelectAll",
+      "ctrl-c": "pdf_viewer::Copy",
+      "ctrl-=": "pdf_viewer::ZoomIn",
+      "ctrl-+": "pdf_viewer::ZoomIn",
+      "ctrl--": "pdf_viewer::ZoomOut",
+      "ctrl-0": "pdf_viewer::ResetZoom",
+      "ctrl-1": "pdf_viewer::ZoomToActualSize",
+    },
+  },
+  {
     "context": "RunModal",
     "use_key_equivalents": true,
     "bindings": {

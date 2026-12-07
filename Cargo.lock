@@ -9012,6 +9012,7 @@ name = "image_viewer"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "async-channel 2.5.0",
  "db",
  "editor",
  "file_icons",
@@ -9022,13 +9023,18 @@ dependencies = [
  "language",
  "log",
  "menu",
+ "parking_lot",
  "project",
  "settings",
+ "smallvec",
  "theme",
  "theme_settings",
  "ui",
+ "unicode-bidi",
+ "unicode-normalization",
  "util",
  "workspace",
+ "worktree",
 ]
 
 [[package]]
