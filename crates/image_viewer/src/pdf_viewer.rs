@@ -14,6 +14,7 @@ use gpui::{
     Pixels, Point, RenderImage, ScrollDelta, ScrollEvent, ScrollHandle, Size, Subscription, Task,
     actions, img, point, size,
 };
+use hayro::RenderCache;
 use hayro::kurbo::Point as PagePoint;
 use parking_lot::{Condvar, Mutex};
 use project::{Project, ProjectEntryId, ProjectPath};
@@ -1095,11 +1096,14 @@ impl Drop for Worker {
     }
 }
 
-fn run_worker(
-    document: &PdfDocument,
+fn run_worker<'a>(
+    document: &'a PdfDocument,
     queue: &(Mutex<WorkQueue>, Condvar),
     responses: &async_channel::Sender<WorkerResponse>,
 ) {
+    // Reused across pages so glyph and outline caches survive; hayro's cache is not
+    // thread-safe, which is why the worker is single-threaded.
+    let render_cache = RenderCache::<'a>::new();
     loop {
         let job = {
             let (queue, ready) = queue;
@@ -1122,10 +1126,12 @@ fn run_worker(
         };
 
         let response = match job {
-            Job::Render { page, scale } => match render_page_image(document, page, scale) {
-                Ok(image) => WorkerResponse::Rendered { page, scale, image },
-                Err(error) => WorkerResponse::Failed { page, scale, error },
-            },
+            Job::Render { page, scale } => {
+                match render_page_image(document, page, scale, &render_cache) {
+                    Ok(image) => WorkerResponse::Rendered { page, scale, image },
+                    Err(error) => WorkerResponse::Failed { page, scale, error },
+                }
+            }
             Job::ExtractText { page } => match document.extract_text(page) {
                 Ok(text) => WorkerResponse::Text { page, text },
                 Err(error) => {
@@ -1163,8 +1169,13 @@ fn run_worker(
     }
 }
 
-fn render_page_image(document: &PdfDocument, page: usize, scale: f32) -> Result<Arc<RenderImage>> {
-    let pixels = document.render(page, scale)?;
+fn render_page_image<'a>(
+    document: &'a PdfDocument,
+    page: usize,
+    scale: f32,
+    render_cache: &RenderCache<'a>,
+) -> Result<Arc<RenderImage>> {
+    let pixels = document.render(page, scale, render_cache)?;
     let buffer = image::RgbaImage::from_raw(pixels.width, pixels.height, pixels.bgra)
         .context("rendered page has an unexpected size")?;
     Ok(Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])))

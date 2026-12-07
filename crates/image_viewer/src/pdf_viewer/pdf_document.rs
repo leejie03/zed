@@ -100,7 +100,12 @@ impl PdfDocument {
         .map_err(|_| anyhow!("Could not read text on PDF page {}", page_index + 1))?;
         Ok(PageText::new(collector.glyphs))
     }
-    pub fn render(&self, page_index: usize, scale: f32) -> Result<RenderedPixels> {
+    pub fn render<'a>(
+        &'a self,
+        page_index: usize,
+        scale: f32,
+        render_cache: &RenderCache<'a>,
+    ) -> Result<RenderedPixels> {
         let page = self
             .pdf
             .pages()
@@ -111,7 +116,7 @@ impl PdfDocument {
         let pixmap = catch_unwind(AssertUnwindSafe(|| {
             hayro::render(
                 page,
-                &RenderCache::new(),
+                render_cache,
                 &InterpreterSettings::default(),
                 &RenderSettings::default(),
                 &PixmapSettings {
@@ -455,7 +460,9 @@ pub(crate) mod tests {
     fn test_render_produces_opaque_bgra_pixels() {
         let document = PdfDocument::parse(build_pdf(&[(72.0, 720.0, "Hello")]))
             .expect("test PDF should parse");
-        let pixels = document.render(0, 0.5).expect("render should succeed");
+        let pixels = document
+            .render(0, 0.5, &RenderCache::new())
+            .expect("render should succeed");
         assert_eq!((pixels.width, pixels.height), (306, 396));
         assert_eq!(pixels.bgra.len(), 306 * 396 * 4);
         assert_eq!(&pixels.bgra[..4], &[255, 255, 255, 255]);
