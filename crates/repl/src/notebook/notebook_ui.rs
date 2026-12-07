@@ -18,7 +18,7 @@ use language::{Language, LanguageRegistry};
 use log;
 use project::{Project, ProjectEntryId, ProjectPath};
 use settings::Settings as _;
-use ui::{CommonAnimationExt, KeyBinding, Tooltip, prelude::*};
+use ui::{CommonAnimationExt, ContextMenu, KeyBinding, PopoverMenu, Tooltip, prelude::*};
 use workspace::item::{ItemEvent, SaveOptions, TabContentParams};
 use workspace::searchable::SearchableItemHandle;
 use workspace::{Item, ItemHandle, Pane, ProjectItem, ToolbarItemLocation};
@@ -104,6 +104,7 @@ pub struct NotebookEditor {
     kernel_specification: Option<KernelSpecification>,
     execution_requests: HashMap<String, CellId>,
     kernel_picker_handle: PopoverMenuHandle<Picker<KernelPickerDelegate>>,
+    options_menu_handle: PopoverMenuHandle<ContextMenu>,
 }
 
 enum SaveDestination {
@@ -224,6 +225,7 @@ impl NotebookEditor {
             kernel_specification: None,
             execution_requests: HashMap::default(),
             kernel_picker_handle: PopoverMenuHandle::default(),
+            options_menu_handle: PopoverMenuHandle::default(),
         };
         editor.launch_kernel(window, cx);
         editor.refresh_language(cx);
@@ -1216,8 +1218,62 @@ impl NotebookEditor {
                     .gap(DynamicSpacing::Base08.rems(cx))
                     .items_center()
                     .child(
-                        Self::render_notebook_control("more-menu", IconName::Ellipsis, window, cx)
-                            .tooltip(move |window, cx| (Tooltip::text("More options"))(window, cx)),
+                        PopoverMenu::new("notebook-options-menu")
+                            .trigger_with_tooltip(
+                                Self::render_notebook_control(
+                                    "more-menu",
+                                    IconName::Ellipsis,
+                                    window,
+                                    cx,
+                                ),
+                                Tooltip::text("More options"),
+                            )
+                            .anchor(gpui::Anchor::TopRight)
+                            .offset(gpui::point(px(0.), px(-4.)))
+                            .with_handle(self.options_menu_handle.clone())
+                            .menu({
+                                let focus_handle = self.focus_handle.clone();
+                                let has_outputs = has_outputs;
+                                let has_cells = !self.cell_order.is_empty();
+                                let is_busy = matches!(self.kernel.status(), KernelStatus::Busy);
+                                let has_kernel = self.kernel_specification.is_some();
+                                move |window, cx| {
+                                    Some(ContextMenu::build(window, cx, |menu, _window, _| {
+                                        menu.context(focus_handle.clone())
+                                            .header("Notebook")
+                                            .action("Run All Cells", Box::new(RunAll))
+                                            .action_disabled_when(
+                                                !has_outputs,
+                                                "Clear All Outputs",
+                                                Box::new(ClearOutputs),
+                                            )
+                                            .separator()
+                                            .header("Kernel")
+                                            .action_disabled_when(
+                                                !is_busy,
+                                                "Interrupt Kernel",
+                                                Box::new(InterruptKernel),
+                                            )
+                                            .action_disabled_when(
+                                                !has_kernel,
+                                                "Restart Kernel",
+                                                Box::new(RestartKernel),
+                                            )
+                                            .separator()
+                                            .header("Current Cell")
+                                            .action("Run Cell", Box::new(Run))
+                                            .action("Move Cell Up", Box::new(MoveCellUp))
+                                            .action("Move Cell Down", Box::new(MoveCellDown))
+                                            .action("Add Code Cell", Box::new(AddCodeBlock))
+                                            .action("Add Markdown Cell", Box::new(AddMarkdownBlock))
+                                            .action_disabled_when(
+                                                !has_cells,
+                                                "Delete Cell",
+                                                Box::new(DeleteCell),
+                                            )
+                                    }))
+                                }
+                            }),
                     )
                     .child(Self::button_group(window, cx).child({
                         let kernel_status = self.kernel.status();
