@@ -28,6 +28,14 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      # The workspace is the replay worktree, so the cache must target its Cargo build
+      # directory. The key uses the checked-out Cargo.lock, which is stable across runs
+      # because the replay happens after this step.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: target/preview-source
+          cache-on-failure: true
+          cache-directories: ~/.cargo/bin/
       - name: Replay custom commits onto the latest Preview tag
         shell: bash
         run: |
