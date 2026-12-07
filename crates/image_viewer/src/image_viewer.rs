@@ -1,5 +1,6 @@
 mod image_info;
 mod image_viewer_settings;
+mod pdf_viewer;
 
 use std::{collections::HashMap, path::Path, sync::Arc};
 
@@ -1150,6 +1151,7 @@ impl ToolbarItemView for ImageViewToolbarControls {
 
 pub fn init(cx: &mut App) {
     workspace::register_project_item::<ImageView>(cx);
+    workspace::register_project_item::<pdf_viewer::PdfView>(cx);
     workspace::register_serializable_item::<ImageView>(cx);
 }
 

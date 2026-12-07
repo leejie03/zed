@@ -27,6 +27,9 @@ echo -n "" >"$OUTPUT_FILE"
     echo -e "\n# ###### KATEX FONT LICENSE ######\n"
     cat script/licenses/katex-fonts.txt
 
+    echo -e "\n# ###### PDF FONT AND CMAP LICENSES ######\n"
+    cat script/licenses/pdf-assets.txt
+
     echo -e "\n# ###### CODE LICENSES ######\n"
 } >>"$OUTPUT_FILE"
 
