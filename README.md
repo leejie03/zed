@@ -5,7 +5,16 @@
 
 ## Zed Custom Preview
 
-Run `script/update-custom-preview` to install or update `~/Applications/Zed Custom Preview.app` on macOS. The updater reapplies the commits on `custom-preview` after the `custom-preview-base` tag to the latest upstream Preview release.
+With [Zed's macOS build prerequisites](docs/src/development/macos.md) installed, run:
+
+```sh
+git clone --branch custom-preview https://github.com/leejie03/zed.git
+cd zed
+git remote add upstream https://github.com/zed-industries/zed.git
+script/update-custom-preview
+```
+
+The updater installs `~/Applications/Zed Custom Preview.app`. Run it again to apply the commits on `custom-preview` after the `custom-preview-base` tag to the latest upstream Preview release.
 
 To add a feature, commit it on `custom-preview` and run the updater again. Keep the branch linear so the updater can replay each commit in order.
 
