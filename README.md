@@ -3,6 +3,12 @@
 
 # Zed
 
+## Zed Custom Preview
+
+Run `script/update-custom-preview` to install or update `~/Applications/Zed Custom Preview.app` on macOS. The updater reapplies the commits on `custom-preview` after the `custom-preview-base` tag to the latest upstream Preview release.
+
+To add a feature, commit it on `custom-preview` and run the updater again. Keep the branch linear so the updater can replay each commit in order.
+
 [![Zed](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/zed-industries/zed/main/assets/badge/v0.json)](https://zed.dev)
 [![CI](https://github.com/zed-industries/zed/actions/workflows/run_tests.yml/badge.svg)](https://github.com/zed-industries/zed/actions/workflows/run_tests.yml)
 

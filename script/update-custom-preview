@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
+base=$(git -C "$repo" rev-parse --verify refs/tags/custom-preview-base)
+tip=$(git -C "$repo" rev-parse --verify refs/heads/custom-preview)
+if ! git -C "$repo" merge-base --is-ancestor "$base" "$tip" ||
+    [[ "$base" == "$tip" || -n "$(git -C "$repo" rev-list --merges "$base..$tip")" ]]; then
+    echo "The custom-preview branch must have a linear series of commits after custom-preview-base." >&2
+    exit 1
+fi
+checkout="$repo/target/preview-math-source"
+applications="$HOME/Applications"
+name="Zed Custom Preview"
+app="$applications/$name.app"
+identifier=dev.zed.Zed-Custom-Preview
+
+mkdir -p "$repo/target"
+lock="$repo/target/preview-math-update.lock"
+if ! mkdir "$lock"; then
+    echo "Another update is using $lock." >&2
+    exit 1
+fi
+staging=
+cleanup() {
+    if [[ -n "$staging" && -d "$staging/previous.app" && ! -e "$app" ]]; then
+        mv "$staging/previous.app" "$app"
+    fi
+    if [[ -n "$staging" && -d "$staging" ]]; then
+        echo "Build files kept in $staging." >&2
+    fi
+    rmdir "$lock"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+tag=$(git -C "$repo" ls-remote --sort=-version:refname --tags --refs upstream 'refs/tags/v*-pre' |
+    awk 'NR == 1 { sub(/^refs\/tags\//, "", $2); print $2 }')
+if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-pre$ ]]; then
+    echo "Could not find an upstream Preview release." >&2
+    exit 1
+fi
+git -C "$repo" fetch --depth=1 upstream "refs/tags/$tag:refs/tags/$tag"
+
+if [[ -f "$checkout/.git" ]]; then
+    if [[ -n "$(git -C "$checkout" status --porcelain)" ]]; then
+        echo "Resolve the changes in $checkout before updating again." >&2
+        exit 1
+    fi
+    git -C "$checkout" switch --detach "$tag"
+else
+    git -C "$repo" worktree add --detach "$checkout" "$tag"
+fi
+
+cd "$checkout"
+if ! git -c commit.gpgsign=false cherry-pick "$base..$tip"; then
+    git cherry-pick --abort
+    echo "The custom commits do not apply to $tag. The installed app was kept." >&2
+    exit 1
+fi
+
+unset CARGO_TARGET_DIR
+export CARGO_PROFILE_DEV_DEBUG=0
+export ZED_UPDATE_EXPLANATION="Update this build with script/update-custom-preview in the Zed source checkout."
+cargo test --locked -p markdown markdown_math
+arch=$(rustc -vV | awk '/^host:/ { print $2 }')
+script/bundle-mac -b -d "$arch"
+
+mkdir -p "$applications"
+staging=$(mktemp -d "$applications/.zed-custom-preview.XXXXXX")
+staged_app="$staging/$name.app"
+ditto "target/$arch/debug/bundle/osx/$name.app" "$staged_app"
+plist="$staged_app/Contents/Info.plist"
+if [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" != "$identifier" ||
+    "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$plist")" != "$name" ]]; then
+    echo "The staged bundle does not have the expected name and identifier." >&2
+    exit 1
+fi
+codesign --verify --deep "$staged_app"
+
+if [[ -e "$app" || -L "$app" ]]; then
+    if [[ -L "$app" || "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")" != "$identifier" ]]; then
+        echo "Refusing to replace $app: it was not installed by this updater." >&2
+        exit 1
+    fi
+    mv "$app" "$staging/previous.app"
+fi
+mv "$staged_app" "$app"
+if [[ -d "$staging/previous.app" ]]; then
+    rm -r "$staging/previous.app"
+fi
+rmdir "$staging"
+echo "Installed $app from $tag."

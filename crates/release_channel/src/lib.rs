@@ -207,7 +207,7 @@ impl ReleaseChannel {
         match self {
             ReleaseChannel::Dev => "Zed Dev",
             ReleaseChannel::Nightly => "Zed Nightly",
-            ReleaseChannel::Preview => "Zed Preview",
+            ReleaseChannel::Preview => "Zed Custom Preview",
             ReleaseChannel::Stable => "Zed",
         }
     }
