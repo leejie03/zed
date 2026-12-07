@@ -8,7 +8,7 @@ use pulldown_cmark::{
 use std::{ops::Range, sync::Arc};
 use util::markdown::generate_heading_slug;
 
-use crate::{html, path_range::PathWithRange};
+use crate::{MarkdownOptions, html, path_range::PathWithRange};
 
 pub const PARSE_OPTIONS: Options = Options::ENABLE_TABLES
     .union(Options::ENABLE_FOOTNOTES)
@@ -147,7 +147,9 @@ fn build_heading_slugs(
                     inside_heading = false;
                 }
             }
-            MarkdownEvent::Text | MarkdownEvent::Code if inside_heading => {
+            MarkdownEvent::Text | MarkdownEvent::Code | MarkdownEvent::Math { .. }
+                if inside_heading =>
+            {
                 if heading_source_start.is_none() {
                     heading_source_start = Some(range.start);
                 }
@@ -273,11 +275,33 @@ fn yaml_frontmatter_candidate(text: &str) -> Option<&str> {
     None
 }
 
+#[cfg(test)]
 pub(crate) fn parse_markdown_with_options(
     text: &str,
     parse_html: bool,
     parse_heading_slugs: bool,
     parse_metadata_blocks: bool,
+) -> ParsedMarkdownData {
+    parse_markdown(
+        text,
+        MarkdownOptions {
+            parse_html,
+            parse_heading_slugs,
+            render_metadata_blocks: parse_metadata_blocks,
+            ..MarkdownOptions::default()
+        },
+    )
+}
+
+pub(crate) fn parse_markdown(
+    text: &str,
+    MarkdownOptions {
+        parse_html,
+        parse_heading_slugs,
+        render_metadata_blocks: parse_metadata_blocks,
+        render_math,
+        ..
+    }: MarkdownOptions,
 ) -> ParsedMarkdownData {
     let mut state = ParseState::default();
     let mut language_names = HashSet::default();
@@ -311,7 +335,9 @@ pub(crate) fn parse_markdown_with_options(
         }
     }
     let body_start = frontmatter.last().map_or(0, |(_, range)| range.end);
-    let parser = Parser::new_ext(&text[body_start..], PARSE_OPTIONS);
+    let mut options = PARSE_OPTIONS;
+    options.set(Options::ENABLE_MATH, render_math);
+    let parser = Parser::new_ext(&text[body_start..], options);
     let mut link_definition_spans = parser
         .reference_definitions()
         .iter()
@@ -728,7 +754,20 @@ pub(crate) fn parse_markdown_with_options(
             pulldown_cmark::Event::TaskListMarker(checked) => {
                 state.push_event(range, MarkdownEvent::TaskListMarker(checked))
             }
-            pulldown_cmark::Event::InlineMath(_) | pulldown_cmark::Event::DisplayMath(_) => {}
+            pulldown_cmark::Event::InlineMath(latex) => state.push_event(
+                range,
+                MarkdownEvent::Math {
+                    latex: SharedString::from(latex.as_ref()),
+                    display: false,
+                },
+            ),
+            pulldown_cmark::Event::DisplayMath(latex) => state.push_event(
+                range,
+                MarkdownEvent::Math {
+                    latex: SharedString::from(latex.as_ref()),
+                    display: true,
+                },
+            ),
         }
     }
 
@@ -835,6 +874,10 @@ pub enum MarkdownEvent {
     Code,
     /// An inline code node that differs from the markdown source due to escape decoding.
     SubstitutedCode(String),
+    Math {
+        latex: SharedString,
+        display: bool,
+    },
     /// An HTML node.
     Html,
     /// An inline HTML node.
@@ -1045,6 +1088,39 @@ mod tests {
     const UNWANTED_OPTIONS: Options = Options::ENABLE_MATH
         .union(Options::ENABLE_DEFINITION_LIST)
         .union(Options::ENABLE_WIKILINKS);
+
+    #[test]
+    fn markdown_math_is_opt_in_and_preserves_source_ranges() {
+        let source = "Inline $x^2$, `code $a$`, and \\$5.\n\n$$\n\\frac{1}{2}\n$$\n";
+        assert!(
+            parse_markdown(source, MarkdownOptions::default())
+                .events
+                .iter()
+                .all(|(_, event)| !matches!(event, Math { .. }))
+        );
+        let parsed = parse_markdown(
+            source,
+            MarkdownOptions {
+                render_math: true,
+                ..Default::default()
+            },
+        );
+        let math = parsed
+            .events
+            .iter()
+            .filter_map(|(range, event)| match event {
+                Math { latex, display } => Some((&source[range.clone()], latex.trim(), *display)),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            math,
+            [
+                ("$x^2$", "x^2", false),
+                ("$$\n\\frac{1}{2}\n$$", "\\frac{1}{2}", true),
+            ],
+        );
+    }
 
     #[test]
     fn all_options_considered() {

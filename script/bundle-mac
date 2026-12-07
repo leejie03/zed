@@ -9,6 +9,7 @@ remote_server_features=""
 target_dir="release"
 open_result=false
 local_install=false
+bundle_only=false
 can_code_sign=false
 
 # This must match the team in the provisioning profile.
@@ -22,6 +23,7 @@ Usage: ${0##*/} [options] [architecture=host]
 Build the application bundle for macOS.
 
 Options:
+  -b    Create the local app bundle without a DMG or remote server.
   -d    Compile in debug mode
   -o    Open dir with the resulting DMG or launch the app itself in local mode.
   -i    Install the resulting DMG into /Applications.
@@ -29,9 +31,10 @@ Options:
   "
 }
 
-while getopts 'dloih' flag
+while getopts 'bdloih' flag
 do
     case "${flag}" in
+        b) bundle_only=true;;
         o) open_result=true;;
         d)
             export CARGO_INCREMENTAL=true
@@ -49,6 +52,11 @@ do
 done
 
 shift $((OPTIND-1))
+
+if [[ "$bundle_only" == true && "$local_install" == true ]]; then
+    echo "-b and -i cannot be used together." >&2
+    exit 1
+fi
 
 if [[ -z "${SDKROOT+x}" ]]; then
     SDKROOT=$(xcrun --sdk macosx --show-sdk-path)
@@ -114,7 +122,9 @@ else
 fi
 # Build remote_server in separate invocation to prevent feature unification from other crates
 # from influencing dynamic libraries required by it.
-cargo --config .cargo/bundle-config.toml build ${build_flag} ${remote_server_features} --package remote_server --target $target_triple
+if [[ "$bundle_only" == false ]]; then
+    cargo --config .cargo/bundle-config.toml build ${build_flag} ${remote_server_features} --package remote_server --target $target_triple
+fi
 
 echo "Creating application bundle"
 pushd crates/zed
@@ -124,10 +134,14 @@ sed \
     "s/package.metadata.bundle-${channel}/package.metadata.bundle/" \
     Cargo.toml
 
-app_path=$(cargo bundle ${build_flag} --target $target_triple --select-workspace-root | xargs)
+cargo_bundle_status=0
+app_path=$(cargo bundle ${build_flag} --target $target_triple --select-workspace-root | xargs) || cargo_bundle_status=$?
 
 mv Cargo.toml.backup Cargo.toml
 popd
+if [[ "$cargo_bundle_status" != 0 ]]; then
+    exit "$cargo_bundle_status"
+fi
 echo "Bundled ${app_path}"
 
 # DocumentTypes.plist references CFBundleTypeIconFile "Document", so the bundle must contain Document.icns.
@@ -274,7 +288,9 @@ function sign_app_binaries() {
         open "$app_path"
     fi
 
-    if [[ "$target_dir" = "debug" ]]; then
+    if [[ "$bundle_only" == true ]]; then
+        echo "Created application bundle: $app_path"
+    elif [[ "$target_dir" = "debug" ]]; then
         echo "Debug build detected - skipping DMG creation and signing"
         if [ "$local_install" = false ]; then
             echo "Created application bundle:"
@@ -379,7 +395,7 @@ upload_debug_symbols
 # Sentry receives the extracted zed.dwarf, not the binary, so debug symbols
 # must be extracted before the binaries are stripped below. The .dwarf files
 # also keep symbols recoverable when the sentry upload is skipped.
-if [[ "$target_dir" == "release" && "$local_install" != true ]]; then
+if [[ "$target_dir" == "release" && "$local_install" != true && "$bundle_only" == false ]]; then
     extract_debug_symbols
     strip -x "target/${target_triple}/${target_dir}/zed"
     strip -x "target/${target_triple}/${target_dir}/cli"
@@ -390,5 +406,7 @@ cp target/${target_triple}/${target_dir}/zed "${app_path}/Contents/MacOS/zed"
 cp target/${target_triple}/${target_dir}/cli "${app_path}/Contents/MacOS/cli"
 sign_app_binaries
 
-sign_binary "target/$target_triple/release/remote-server"
-gzip -f --stdout --best target/$target_triple/release/remote-server > target/zed-remote-server-macos-$arch_suffix.gz
+if [[ "$bundle_only" == false ]]; then
+    sign_binary "target/$target_triple/release/remote-server"
+    gzip -f --stdout --best target/$target_triple/release/remote-server > target/zed-remote-server-macos-$arch_suffix.gz
+fi
